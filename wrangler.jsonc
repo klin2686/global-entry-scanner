@@ -1,0 +1,14 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "global-entry-scanner",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-06-25",
+	"compatibility_flags": ["nodejs_compat"],
+	"observability": {
+		"enabled": true
+	},
+	"triggers": {
+		"crons": ["* * * * *"]
+	},
+	"upload_source_maps": true
+}
