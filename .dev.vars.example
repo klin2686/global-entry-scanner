@@ -1,11 +1,7 @@
 # Copy this to .dev.vars and fill in real values before running `wrangler dev`
 # .dev.vars is gitignored
 
-# ntfy.sh topic name (acts as a password)
-NTFY_TOPIC=your-ntfy-topic-name
+DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/...
 
-# Token to protect /sleep, /wake, /status routes (use any random string)
+# Token to protect /sleep, /wake, /status, /config routes (use any random string)
 CONTROL_TOKEN=your-random-token-here
-
-# ntfy.sh access token to avoid IP-based rate limits on shared Cloudflare IPs
-NTFY_TOKEN=your-ntfy-token-here

@@ -16,25 +16,25 @@ interface SlotResponse {
 interface NotifyOptions {
 	title: string;
 	message: string;
-	tags: string;
-	priority: string;
+	color: number;
 	click?: string;
 }
 
 async function sendNotification(env: Env, opts: NotifyOptions): Promise<void> {
-	const res = await fetch(`https://ntfy.sh/${env.NTFY_TOPIC}`, {
+	const embed: Record<string, unknown> = {
+		title: opts.title,
+		description: opts.message,
+		color: opts.color,
+	};
+	if (opts.click) embed.url = opts.click;
+
+	const res = await fetch(env.DISCORD_WEBHOOK_URL, {
 		method: "POST",
-		body: opts.message,
-		headers: {
-			Title: opts.title,
-			Tags: opts.tags,
-			Priority: opts.priority,
-			...(opts.click ? { Click: opts.click } : {}),
-			...(env.NTFY_TOKEN ? { Authorization: `Bearer ${env.NTFY_TOKEN}` } : {}),
-		},
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({ embeds: [embed] }),
 	});
 	if (!res.ok) {
-		console.error(`ntfy notification failed: ${res.status} ${res.statusText}`);
+		console.error(`Discord notification failed: ${res.status} ${res.statusText}`);
 	}
 }
 
@@ -56,8 +56,7 @@ async function notifyError(
 	await sendNotification(env, {
 		title: `Scanner error: ${loc.name}`,
 		message: errMsg,
-		tags: "warning",
-		priority: "high",
+		color: 0xed4245, // Discord red
 	});
 	await env.SCANNER_STATE.put("errorCooldown", new Date().toISOString(), {
 		expirationTtl: cooldownMinutes * 60,
@@ -102,8 +101,7 @@ async function checkLocation(
 			await sendNotification(env, {
 				title: `Global Entry Slot @ ${loc.name}`,
 				message: `${earliestDate} (your appt: ${currentApptDate})`,
-				tags: "calendar",
-				priority: "urgent",
+				color: 0x57f287, // Discord green
 				click: "https://ttp.cbp.dhs.gov/",
 			});
 			await env.SCANNER_STATE.put(kvKey, earliestDate);
