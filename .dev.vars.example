@@ -1,0 +1,8 @@
+# Copy this to .dev.vars and fill in real values before running `wrangler dev`
+# .dev.vars is gitignored
+
+# ntfy.sh topic name (acts as a password)
+NTFY_TOPIC=your-ntfy-topic-name
+
+# Token to protect /sleep, /wake, /status routes (use any random string)
+CONTROL_TOKEN=your-random-token-here
