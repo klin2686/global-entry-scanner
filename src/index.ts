@@ -63,7 +63,8 @@ async function notifyError(
 
 async function checkLocation(
 	loc: { id: number; name: string },
-	env: Env
+	env: Env,
+	currentApptDate: string
 ): Promise<void> {
 	const url = `https://ttp.cbp.dhs.gov/schedulerapi/slot-availability?locationId=${loc.id}`;
 	const res = await fetch(url, {
@@ -92,12 +93,12 @@ async function checkLocation(
 	const kvKey = `lastNotified:${loc.id}`;
 	const lastNotified = await env.SCANNER_STATE.get(kvKey);
 
-	if (earliestDate !== null && earliestDate <= env.CURRENT_APPT_DATE) {
+	if (earliestDate !== null && earliestDate <= currentApptDate) {
 		if (lastNotified !== earliestDate) {
 			// New or changed qualifying date — notify and record it
 			await sendNotification(env, {
 				title: `Earlier Global Entry slot — ${loc.name}`,
-				message: `${earliestDate} (your appt: ${env.CURRENT_APPT_DATE})`,
+				message: `${earliestDate} (your appt: ${currentApptDate})`,
 				tags: "calendar",
 				priority: "urgent",
 			});
@@ -111,6 +112,36 @@ async function checkLocation(
 		}
 		// else: nothing to do (no qualifying slot, no prior notification)
 	}
+}
+
+function configHtml(currentDate: string | null, token: string, saved: boolean): string {
+	return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Global Entry Scanner</title>
+  <style>
+    body{font-family:system-ui,sans-serif;max-width:380px;margin:2rem auto;padding:0 1rem}
+    h2{margin-bottom:1.5rem}
+    label{display:block;margin-bottom:.4rem;font-weight:500}
+    input{width:100%;padding:.5rem;font-size:1rem;margin-bottom:1rem;box-sizing:border-box;border:1px solid #ccc;border-radius:4px}
+    button{background:#0051a2;color:#fff;border:none;padding:.6rem 1.2rem;font-size:1rem;cursor:pointer;border-radius:4px}
+    .ok{color:green;margin-top:.75rem}
+    .warn{color:orange;margin-top:.75rem}
+  </style>
+</head>
+<body>
+  <h2>Global Entry Scanner</h2>
+  <form method="post" action="/config?token=${token}">
+    <label for="d">Your current appointment date</label>
+    <input type="date" id="d" name="date" value="${currentDate ?? ""}" required>
+    <button type="submit">Save</button>
+  </form>
+  ${saved ? '<p class="ok">Saved.</p>' : ''}
+  ${!currentDate && !saved ? '<p class="warn">No date set — scanner skips until you save one.</p>' : ''}
+</body>
+</html>`;
 }
 
 function requireToken(request: Request, env: Env): Response | null {
@@ -161,8 +192,35 @@ export default {
 			return new Response("Active — scanning every minute\n");
 		}
 
+		if (url.pathname === "/config") {
+			const authError = requireToken(request, env);
+			if (authError) return authError;
+
+			const token = url.searchParams.get("token")!;
+
+			if (request.method === "POST") {
+				const formData = await request.formData();
+				const date = (formData.get("date") as string | null)?.trim() ?? "";
+				if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+					return new Response("Invalid date — expected YYYY-MM-DD\n", { status: 400 });
+				}
+				await env.SCANNER_STATE.put("apptDate", date);
+				// PRG redirect to avoid resubmission on refresh
+				return new Response(null, {
+					status: 303,
+					headers: { Location: `/config?token=${token}&saved=1` },
+				});
+			}
+
+			const currentDate = await env.SCANNER_STATE.get("apptDate");
+			const saved = url.searchParams.get("saved") === "1";
+			return new Response(configHtml(currentDate, token, saved), {
+				headers: { "Content-Type": "text/html;charset=UTF-8" },
+			});
+		}
+
 		return new Response(
-			"Global Entry scanner — cron-driven. Control: /sleep /wake /status (token required)\n"
+			"Global Entry scanner — cron-driven. Control: /sleep /wake /status /config (token required)\n"
 		);
 	},
 
@@ -171,8 +229,14 @@ export default {
 		const paused = await env.SCANNER_STATE.get("paused");
 		if (paused) return;
 
+		const currentApptDate = await env.SCANNER_STATE.get("apptDate");
+		if (!currentApptDate) {
+			console.log("No appointment date set — visit /config to configure");
+			return;
+		}
+
 		const results = await Promise.allSettled(
-			LOCATIONS.map((loc) => checkLocation(loc, env))
+			LOCATIONS.map((loc) => checkLocation(loc, env, currentApptDate))
 		);
 
 		for (let i = 0; i < results.length; i++) {

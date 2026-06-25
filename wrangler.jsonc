@@ -11,9 +11,9 @@
 		"crons": ["* * * * *"]
 	},
 	"upload_source_maps": true,
+	"workers_dev": false,
+	"preview_urls": false,
 	"vars": {
-		// Update this when your appointment changes
-		"CURRENT_APPT_DATE": "2026-09-30",
 		// Minutes to suppress repeated error notifications (min 1, uses KV TTL)
 		"ERROR_COOLDOWN_MINUTES": "30",
 		// Default hours sleep mode stays active before auto-resuming
