@@ -18,6 +18,7 @@ interface NotifyOptions {
 	message: string;
 	tags: string;
 	priority: string;
+	click?: string;
 }
 
 async function sendNotification(env: Env, opts: NotifyOptions): Promise<void> {
@@ -28,6 +29,7 @@ async function sendNotification(env: Env, opts: NotifyOptions): Promise<void> {
 			Title: opts.title,
 			Tags: opts.tags,
 			Priority: opts.priority,
+			...(opts.click ? { Click: opts.click } : {}),
 		},
 	});
 	if (!res.ok) {
@@ -45,13 +47,13 @@ async function notifyError(
 
 	const existing = await env.SCANNER_STATE.get("errorCooldown");
 	if (existing !== null) {
-		// Still within cooldown window — suppress notification
+		// Still within cooldown window; suppress notification
 		return;
 	}
 
 	const cooldownMinutes = parseInt(env.ERROR_COOLDOWN_MINUTES, 10) || 30;
 	await sendNotification(env, {
-		title: `Scanner error — ${loc.name}`,
+		title: `Scanner error: ${loc.name}`,
 		message: errMsg,
 		tags: "warning",
 		priority: "high",
@@ -95,22 +97,23 @@ async function checkLocation(
 
 	if (earliestDate !== null && earliestDate <= currentApptDate) {
 		if (lastNotified !== earliestDate) {
-			// New or changed qualifying date — notify and record it
+			// New or changed qualifying date; notify and record it
 			await sendNotification(env, {
-				title: `Earlier Global Entry slot — ${loc.name}`,
+				title: `Global Entry Slot @ ${loc.name}`,
 				message: `${earliestDate} (your appt: ${currentApptDate})`,
 				tags: "calendar",
 				priority: "urgent",
+				click: "https://ttp.cbp.dhs.gov/",
 			});
 			await env.SCANNER_STATE.put(kvKey, earliestDate);
 		}
-		// else: same qualifying date already notified — do nothing
+		// Same qualifying date already notified; do nothing
 	} else {
 		if (lastNotified !== null) {
-			// Was qualifying before, no longer is — clear so a future reopen re-notifies
+			// Was qualifying before, no longer is; clear so a future reopen re-notifies
 			await env.SCANNER_STATE.delete(kvKey);
 		}
-		// else: nothing to do (no qualifying slot, no prior notification)
+		// Nothing to do (no qualifying slot, no prior notification)
 	}
 }
 
@@ -139,7 +142,7 @@ function configHtml(currentDate: string | null, token: string, saved: boolean): 
     <button type="submit">Save</button>
   </form>
   ${saved ? '<p class="ok">Saved.</p>' : ''}
-  ${!currentDate && !saved ? '<p class="warn">No date set — scanner skips until you save one.</p>' : ''}
+  ${!currentDate && !saved ? '<p class="warn">No date set; scanner skips until you save one.</p>' : ''}
 </body>
 </html>`;
 }
@@ -178,7 +181,7 @@ export default {
 			if (authError) return authError;
 
 			await env.SCANNER_STATE.delete("paused");
-			return new Response("Awake — scanning resumed\n");
+			return new Response("Awake. Scanning resumed.\n");
 		}
 
 		if (url.pathname === "/status") {
@@ -187,9 +190,9 @@ export default {
 
 			const wakeTime = await env.SCANNER_STATE.get("paused");
 			if (wakeTime) {
-				return new Response(`Paused — auto-resumes at ${wakeTime}\n`);
+				return new Response(`Paused: auto-resumes at ${wakeTime}.\n`);
 			}
-			return new Response("Active — scanning every minute\n");
+			return new Response("Active: scanning every minute.\n");
 		}
 
 		if (url.pathname === "/config") {
@@ -202,7 +205,7 @@ export default {
 				const formData = await request.formData();
 				const date = (formData.get("date") as string | null)?.trim() ?? "";
 				if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-					return new Response("Invalid date — expected YYYY-MM-DD\n", { status: 400 });
+					return new Response("Invalid date: expected YYYY-MM-DD.\n", { status: 400 });
 				}
 				await env.SCANNER_STATE.put("apptDate", date);
 				// PRG redirect to avoid resubmission on refresh
@@ -220,7 +223,7 @@ export default {
 		}
 
 		return new Response(
-			"Global Entry scanner — cron-driven. Control: /sleep /wake /status /config (token required)\n"
+			"Global Entry Scanner. Control: /sleep /wake /status /config (token required).\n"
 		);
 	},
 
@@ -231,7 +234,7 @@ export default {
 
 		const currentApptDate = await env.SCANNER_STATE.get("apptDate");
 		if (!currentApptDate) {
-			console.log("No appointment date set — visit /config to configure");
+			console.log("No appointment date set. Visit /config to configure.");
 			return;
 		}
 
