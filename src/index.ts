@@ -30,6 +30,7 @@ async function sendNotification(env: Env, opts: NotifyOptions): Promise<void> {
 			Tags: opts.tags,
 			Priority: opts.priority,
 			...(opts.click ? { Click: opts.click } : {}),
+			...(env.NTFY_TOKEN ? { Authorization: `Bearer ${env.NTFY_TOKEN}` } : {}),
 		},
 	});
 	if (!res.ok) {
